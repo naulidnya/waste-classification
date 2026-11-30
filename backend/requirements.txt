@@ -1,0 +1,11 @@
+tensorflow-cpu
+numpy
+scikit-learn
+joblib
+scikit-image
+opencv-python-headless
+fastapi
+uvicorn[standard]
+python-multipart
+pillow
+

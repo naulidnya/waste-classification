@@ -1,0 +1,41 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+.Python
+
+# Virtual environments
+venv/
+venv_backup/
+.venv/
+env/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python cache and tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Old ResNet50 models
+/backend/models/best_resnet50_1000.keras
+/backend/models/best_resnet50_plus_glcm_1000.keras
+
+# Frontend dependencies
+node_modules/
+dist/
+.vite/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
