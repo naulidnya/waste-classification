@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface CameraCaptureProps {
   onCapture: (file: File) => void;
@@ -7,13 +7,31 @@ interface CameraCaptureProps {
 function CameraCapture({ onCapture }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
 
   const [cameraActive, setCameraActive] = useState(false);
+  const [isStarting, setIsStarting] = useState(true);
   const [error, setError] = useState("");
 
-  const startCamera = async () => {
+  const stopTracks = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }, []);
+
+  const startCamera = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setIsStarting(false);
+      setError("Camera access is not supported in this browser.");
+      return;
+    }
+
     try {
       setError("");
+      setIsStarting(true);
+      stopTracks();
 
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -24,13 +42,38 @@ function CameraCapture({ onCapture }: CameraCaptureProps) {
         audio: false,
       });
 
+      if (!mountedRef.current || requestId !== requestIdRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
       streamRef.current = stream;
       setCameraActive(true);
     } catch (err) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+
       console.error("Camera error:", err);
-      setError(err instanceof Error ? err.message : "Unable to access camera.");
+      setCameraActive(false);
+      setError(
+        err instanceof Error ? err.message : "Unable to access camera.",
+      );
+    } finally {
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setIsStarting(false);
+      }
     }
-  };
+  }, [stopTracks]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    startCamera();
+
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+      stopTracks();
+    };
+  }, [startCamera, stopTracks]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -46,9 +89,10 @@ function CameraCapture({ onCapture }: CameraCaptureProps) {
   }, [cameraActive]);
 
   const stopCamera = () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
+    requestIdRef.current += 1;
+    stopTracks();
     setCameraActive(false);
+    setIsStarting(false);
   };
 
   const captureImage = () => {
@@ -86,12 +130,6 @@ function CameraCapture({ onCapture }: CameraCaptureProps) {
     );
   };
 
-  useEffect(() => {
-    return () => {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-    };
-  }, []);
-
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5">
       <div className="mb-4 flex items-center gap-2">
@@ -108,41 +146,45 @@ function CameraCapture({ onCapture }: CameraCaptureProps) {
           className="w-full scale-x-[-1] rounded-xl bg-black"
         />
       ) : (
-        <div className="flex min-h-48 items-center justify-center rounded-xl bg-gray-100">
+        <div className="flex min-h-48 items-center justify-center rounded-xl bg-gray-100 px-4">
           <p className="text-sm text-gray-500">
-            Camera preview will appear here
+            {isStarting
+              ? "Starting camera... Please allow camera access if prompted."
+              : "Camera is off."}
           </p>
         </div>
       )}
 
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
-      <div className="mt-4 flex flex-wrap gap-3">
-        {!cameraActive ? (
+      {cameraActive ? (
+        <div className="mt-4 flex flex-wrap gap-3">
           <button
-            onClick={startCamera}
+            onClick={captureImage}
             className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
           >
-            Open Camera
+            Capture Image
           </button>
-        ) : (
-          <>
+
+          <button
+            onClick={stopCamera}
+            className="rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            Close Camera
+          </button>
+        </div>
+      ) : (
+        !isStarting && (
+          <div className="mt-4 flex flex-wrap gap-3">
             <button
-              onClick={captureImage}
+              onClick={startCamera}
               className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
             >
-              Capture Image
+              {error ? "Retry Camera" : "Open Camera"}
             </button>
-
-            <button
-              onClick={stopCamera}
-              className="rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-            >
-              Close Camera
-            </button>
-          </>
-        )}
-      </div>
+          </div>
+        )
+      )}
     </div>
   );
 }
