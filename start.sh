@@ -16,43 +16,36 @@ if ! command -v npm >/dev/null 2>&1; then
     exit 1
 fi
 
-# Detect or create Python virtual environment
-VENV_DIR=""
-if [ -x "$BACKEND_DIR/.venv/bin/python" ]; then
-    VENV_DIR=".venv"
-    echo "[Backend] Found existing virtual environment: backend/.venv"
-elif [ -x "$BACKEND_DIR/venv/bin/python" ]; then
-    VENV_DIR="venv"
-    echo "[Backend] Found existing virtual environment: backend/venv"
-else
-    if command -v uv >/dev/null 2>&1; then
-        echo "[Backend] Creating Python 3.12 virtual environment with uv..."
-        (cd "$BACKEND_DIR" && uv venv --python 3.12)
-        VENV_DIR=".venv"
-    elif command -v python3.12 >/dev/null 2>&1; then
-        echo "[Backend] Creating Python 3.12 virtual environment with python3.12..."
-        (cd "$BACKEND_DIR" && python3.12 -m venv venv)
-        VENV_DIR="venv"
-    else
-        echo "[ERROR] Neither 'uv' nor 'python3.12' was found."
-        echo "        Install uv: https://docs.astral.sh/uv/"
-        echo "        Or Python 3.12: https://www.python.org/downloads/"
-        exit 1
-    fi
+# Choose backend runner: prefer uv (uv sync + uv run), fallback to python3.12 + venv
+USE_UV=0
+if command -v uv >/dev/null 2>&1 && [ -f "$BACKEND_DIR/pyproject.toml" ]; then
+    USE_UV=1
 fi
 
-PYTHON_BIN="$BACKEND_DIR/$VENV_DIR/bin/python"
-
-# Install backend dependencies if needed
-if ! "$PYTHON_BIN" -c "import fastapi, uvicorn, tensorflow" >/dev/null 2>&1; then
-    echo "[Backend] Installing dependencies from requirements.txt..."
-    if command -v uv >/dev/null 2>&1; then
-        uv pip install --python "$PYTHON_BIN" -r "$BACKEND_DIR/requirements.txt"
-    else
-        "$PYTHON_BIN" -m pip install -r "$BACKEND_DIR/requirements.txt"
-    fi
+if [ "$USE_UV" -eq 1 ]; then
+    echo "[Backend] uv detected. Syncing environment with uv sync..."
+    (cd "$BACKEND_DIR" && uv sync)
 else
-    echo "[Backend] Dependencies already installed."
+    if [ -x "$BACKEND_DIR/venv/bin/python" ]; then
+        echo "[Backend] Found existing virtual environment: backend/venv"
+    else
+        if ! command -v python3.12 >/dev/null 2>&1; then
+            echo "[ERROR] Neither 'uv' nor 'python3.12' was found."
+            echo "        Install uv: https://docs.astral.sh/uv/"
+            echo "        Or Python 3.12: https://www.python.org/downloads/"
+            exit 1
+        fi
+        echo "[Backend] Creating Python 3.12 virtual environment with python3.12..."
+        (cd "$BACKEND_DIR" && python3.12 -m venv venv)
+    fi
+
+    PYTHON_BIN="$BACKEND_DIR/venv/bin/python"
+    if ! "$PYTHON_BIN" -c "import fastapi, uvicorn, tensorflow" >/dev/null 2>&1; then
+        echo "[Backend] Installing dependencies from requirements.txt..."
+        "$PYTHON_BIN" -m pip install -r "$BACKEND_DIR/requirements.txt"
+    else
+        echo "[Backend] Dependencies already installed."
+    fi
 fi
 
 # Ensure frontend/.env exists
@@ -95,7 +88,11 @@ echo ""
 echo "Press Ctrl+C to stop both servers."
 echo ""
 
-(cd "$BACKEND_DIR" && "$PYTHON_BIN" -m uvicorn app.main:app --reload --port 8000) &
+if [ "$USE_UV" -eq 1 ]; then
+    (cd "$BACKEND_DIR" && uv run uvicorn app.main:app --reload --port 8000) &
+else
+    (cd "$BACKEND_DIR" && "$BACKEND_DIR/venv/bin/python" -m uvicorn app.main:app --reload --port 8000) &
+fi
 BACKEND_PID=$!
 
 (cd "$FRONTEND_DIR" && npm run dev) &

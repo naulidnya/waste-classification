@@ -10,108 +10,103 @@ echo   Waste Classification System - Launcher (Windows)
 echo ==================================================
 echo.
 
-:: Check Node.js / npm
+REM Check Node.js / npm
 where npm >nul 2>&1
 if errorlevel 1 (
     echo [ERROR] npm not found. Please install Node.js 20+ from https://nodejs.org/
-    pause
-    exit /b 1
+    goto :fail
 )
 
-:: Detect or create Python virtual environment
-set "VENV_DIR="
-if exist "%BACKEND_DIR%\.venv\Scripts\python.exe" (
-    set "VENV_DIR=.venv"
-    echo [Backend] Found existing virtual environment: backend\.venv
-) else if exist "%BACKEND_DIR%\venv\Scripts\python.exe" (
-    set "VENV_DIR=venv"
-    echo [Backend] Found existing virtual environment: backend\venv
-) else (
-    where uv >nul 2>&1
-    if not errorlevel 1 (
-        echo [Backend] Creating Python 3.12 virtual environment with uv...
-        pushd "%BACKEND_DIR%"
-        uv venv --python 3.12
-        if errorlevel 1 (
-            popd
-            echo [ERROR] Failed to create virtual environment with uv.
-            pause
-            exit /b 1
-        )
-        popd
-        set "VENV_DIR=.venv"
-    ) else (
-        py -3.12 --version >nul 2>&1
-        if not errorlevel 1 (
-            echo [Backend] Creating Python 3.12 virtual environment with py -3.12...
-            pushd "%BACKEND_DIR%"
-            py -3.12 -m venv venv
-            if errorlevel 1 (
-                popd
-                echo [ERROR] Failed to create virtual environment with py -3.12.
-                pause
-                exit /b 1
-            )
-            popd
-            set "VENV_DIR=venv"
-        ) else (
-            echo [ERROR] Neither 'uv' nor 'Python 3.12 (py -3.12)' was found.
-            echo         Install uv: https://docs.astral.sh/uv/
-            echo         Or Python 3.12: https://www.python.org/downloads/
-            pause
-            exit /b 1
-        )
-    )
+REM Choose backend runner: prefer uv (uv sync + uv run), fallback to py -3.12 + venv
+where uv >nul 2>&1
+if not errorlevel 1 (
+    if exist "%BACKEND_DIR%\pyproject.toml" goto :backend_uv
 )
+goto :backend_venv
 
-set "PYTHON_EXE=%BACKEND_DIR%\%VENV_DIR%\Scripts\python.exe"
-
-:: Install backend dependencies if needed
-"%PYTHON_EXE%" -c "import fastapi, uvicorn, tensorflow" >nul 2>&1
+:backend_uv
+echo [Backend] uv detected. Syncing environment with uv sync...
+pushd "%BACKEND_DIR%"
+uv sync
 if errorlevel 1 (
-    echo [Backend] Installing dependencies from requirements.txt...
-    where uv >nul 2>&1
-    if not errorlevel 1 (
-        uv pip install --python "%PYTHON_EXE%" -r "%BACKEND_DIR%\requirements.txt"
-    ) else (
-        "%PYTHON_EXE%" -m pip install -r "%BACKEND_DIR%\requirements.txt"
-    )
-    if errorlevel 1 (
-        echo [ERROR] Failed to install backend dependencies.
-        pause
-        exit /b 1
-    )
-) else (
-    echo [Backend] Dependencies already installed.
+    popd
+    echo [ERROR] uv sync failed.
+    goto :fail
+)
+popd
+set "BACKEND_CMD=uv run uvicorn app.main:app --reload --port 8000"
+goto :setup_frontend
+
+:backend_venv
+if exist "%BACKEND_DIR%\venv\Scripts\python.exe" (
+    echo [Backend] Found existing virtual environment: backend\venv
+    goto :check_venv_deps
 )
 
-:: Ensure frontend/.env exists
+py -3.12 --version >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] Neither uv nor Python 3.12 was found.
+    echo         Install uv: https://docs.astral.sh/uv/
+    echo         Or Python 3.12: https://www.python.org/downloads/
+    goto :fail
+)
+
+echo [Backend] Creating Python 3.12 virtual environment with py -3.12...
+pushd "%BACKEND_DIR%"
+py -3.12 -m venv venv
+if errorlevel 1 (
+    popd
+    echo [ERROR] Failed to create virtual environment with py -3.12.
+    goto :fail
+)
+popd
+
+:check_venv_deps
+set "PYTHON_EXE=%BACKEND_DIR%\venv\Scripts\python.exe"
+"%PYTHON_EXE%" -c "import fastapi, uvicorn, tensorflow" >nul 2>&1
+if not errorlevel 1 (
+    echo [Backend] Dependencies already installed.
+    goto :set_venv_cmd
+)
+
+echo [Backend] Installing dependencies from requirements.txt...
+"%PYTHON_EXE%" -m pip install -r "%BACKEND_DIR%\requirements.txt"
+if errorlevel 1 (
+    echo [ERROR] Failed to install backend dependencies.
+    goto :fail
+)
+
+:set_venv_cmd
+set "BACKEND_CMD=venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000"
+goto :setup_frontend
+
+:setup_frontend
 if not exist "%FRONTEND_DIR%\.env" (
     echo [Frontend] Creating frontend\.env with VITE_API_URL=http://127.0.0.1:8000
     (echo VITE_API_URL=http://127.0.0.1:8000)>"%FRONTEND_DIR%\.env"
 )
 
-:: Install frontend dependencies if needed
-if not exist "%FRONTEND_DIR%\node_modules" (
-    echo [Frontend] Installing npm dependencies...
-    pushd "%FRONTEND_DIR%"
-    call npm install
-    if errorlevel 1 (
-        popd
-        echo [ERROR] Failed to install frontend dependencies.
-        pause
-        exit /b 1
-    )
-    popd
-) else (
+if exist "%FRONTEND_DIR%\node_modules" (
     echo [Frontend] Dependencies already installed.
+    goto :launch
 )
 
+echo [Frontend] Installing npm dependencies...
+pushd "%FRONTEND_DIR%"
+call npm install
+if errorlevel 1 (
+    popd
+    echo [ERROR] Failed to install frontend dependencies.
+    goto :fail
+)
+popd
+
+:launch
 echo.
 echo Starting Backend (FastAPI) and Frontend (Vite)...
 echo.
 
-start "Waste Classification - Backend (FastAPI :8000)" /D "%BACKEND_DIR%" cmd /k "%VENV_DIR%\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000"
+start "Waste Classification - Backend (FastAPI :8000)" /D "%BACKEND_DIR%" cmd /k "%BACKEND_CMD%"
 start "Waste Classification - Frontend (Vite :5173)" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
 
 echo ==================================================
@@ -124,4 +119,9 @@ echo   Close those terminal windows (or press Ctrl+C)
 echo   when you want to stop the servers.
 echo ==================================================
 echo.
+exit /b 0
+
+:fail
+echo.
 pause
+exit /b 1

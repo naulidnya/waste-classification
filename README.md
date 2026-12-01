@@ -180,9 +180,12 @@ waste-classification/
 │   ├── models/
 │   │   ├── efficientnetb0.keras
 │   │   └── efficientnetb0+glcm.keras
+│   ├── .python-version             # Pinned Python 3.12 version for uv
 │   ├── check_bundle.py             # Utility script to inspect inference bundle
 │   ├── check_models.py             # Utility script to inspect Keras model layers
-│   └── requirements.txt
+│   ├── pyproject.toml              # Project metadata & dependencies (uv)
+│   ├── requirements.txt            # Pip dependencies (standard venv fallback)
+│   └── uv.lock                     # Locked dependency versions for uv
 ├── frontend/
 │   ├── public/
 │   │   └── images/evaluation/      # Confusion matrices & training curve plots
@@ -248,23 +251,12 @@ Navigate to the `backend` folder and choose one of the two Python setup options 
 
 ##### Option A: Using `uv` (Recommended — Fast & Cross-Platform)
 
-`uv` works identically across Windows, macOS, and Linux, and can automatically install Python 3.12 if it is not on your system.
+`uv` works identically across Windows, macOS, and Linux. It reads `.python-version`, `pyproject.toml`, and `uv.lock` to automatically set up Python 3.12 and install locked dependencies without manual environment activation:
 
 ```bash
 cd backend
-uv venv --python 3.12
-```
-
-Activate the virtual environment:
-- **Windows (PowerShell):** `.venv\Scripts\Activate.ps1`
-- **Windows (CMD):** `.venv\Scripts\activate.bat`
-- **macOS / Linux:** `source .venv/bin/activate`
-
-Install dependencies and start the FastAPI server:
-
-```bash
-uv pip install -r requirements.txt
-python -m uvicorn app.main:app --reload --port 8000
+uv sync
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
 ##### Option B: Using Standard Python `venv` (`py -3.12` / `python3.12`)
@@ -319,11 +311,16 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 ### 4. Optional: Inspect Models & Inference Bundle
 
-From the `backend/` directory (with the virtual environment activated):
+From the `backend/` directory:
 
 ```bash
-python check_models.py   # Inspect input/output shapes and layers of both .keras models
-python check_bundle.py   # Inspect GLCM scaler statistics, class names, and training config
+# Using uv
+uv run python check_models.py   # Inspect input/output shapes and layers of both .keras models
+uv run python check_bundle.py   # Inspect GLCM scaler statistics, class names, and training config
+
+# Or inside an activated venv
+python check_models.py
+python check_bundle.py
 ```
 
 ---
