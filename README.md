@@ -183,16 +183,18 @@ waste-classification/
 │   ├── check_bundle.py             # Utility script to inspect inference bundle
 │   ├── check_models.py             # Utility script to inspect Keras model layers
 │   └── requirements.txt
-└── frontend/
-    ├── public/
-    │   └── images/evaluation/      # Confusion matrices & training curve plots
-    ├── src/
-    │   ├── components/             # Upload, camera, comparison, charts & history
-    │   ├── pages/Home.tsx          # Main landing & classifier page
-    │   ├── services/predictionService.ts
-    │   └── types/prediction.ts
-    ├── package.json
-    └── vite.config.ts
+├── frontend/
+│   ├── public/
+│   │   └── images/evaluation/      # Confusion matrices & training curve plots
+│   ├── src/
+│   │   ├── components/             # Upload, camera, comparison, charts & history
+│   │   ├── pages/Home.tsx          # Main landing & classifier page
+│   │   ├── services/predictionService.ts
+│   │   └── types/prediction.ts
+│   ├── package.json
+│   └── vite.config.ts
+├── start.bat                       # One-click launcher for Windows
+└── start.sh                        # One-command launcher for macOS & Linux
 ```
 
 ---
@@ -212,11 +214,39 @@ git clone https://github.com/naulidnya/waste-classification.git
 cd waste-classification
 ```
 
-### 2. Run the Backend (FastAPI)
+### 2. Quick Start (Recommended)
+
+Use the included launcher script to automatically set up the Python 3.12 virtual environment (`uv` with fallback to `py -3.12` / `python3.12`), install missing dependencies, create `frontend/.env`, and start both the **FastAPI backend (`:8000`)** and **Vite frontend (`:5173`)**:
+
+**Windows:**
+Double-click `start.bat` in File Explorer, or run from terminal:
+```powershell
+.\start.bat
+```
+
+**macOS / Linux:**
+```bash
+chmod +x start.sh
+./start.sh
+```
+*(Or run directly with `bash start.sh`.)*
+
+Once started:
+- **Web App**: [http://localhost:5173](http://localhost:5173)
+- **Backend API**: [http://127.0.0.1:8000](http://127.0.0.1:8000)
+- **Swagger API Docs**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+
+---
+
+### 3. Manual Setup (Alternative)
+
+If you prefer running the backend and frontend manually in separate terminals:
+
+#### Backend (FastAPI)
 
 Navigate to the `backend` folder and choose one of the two Python setup options below (**Option A** using `uv` or **Option B** using standard `venv`):
 
-#### Option A: Using `uv` (Recommended — Fast & Cross-Platform)
+##### Option A: Using `uv` (Recommended — Fast & Cross-Platform)
 
 `uv` works identically across Windows, macOS, and Linux, and can automatically install Python 3.12 if it is not on your system.
 
@@ -237,7 +267,7 @@ uv pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-#### Option B: Using Standard Python `venv` (`py -3.12` / `python3.12`)
+##### Option B: Using Standard Python `venv` (`py -3.12` / `python3.12`)
 
 **Windows (PowerShell / CMD):**
 ```powershell
@@ -262,7 +292,7 @@ Verify that the backend is running:
 - **Health Check**: [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)
 - **Swagger API Docs**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
-### 3. Run the Frontend (React + Vite)
+#### Frontend (React + Vite)
 
 Open a new terminal, navigate to the `frontend` folder, configure the API URL, install packages, and start the dev server:
 
